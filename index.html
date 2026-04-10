@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ku Gicaniro 2026 — Check-In</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --red:      #8B1A1A;
+      --red2:     #B22222;
+      --gold:     #C9A84C;
+      --green:    #1E8449;
+      --green-bg: #EAF7ED;
+      --bg:       #FAF7F2;
+    }
+    * { box-sizing: border-box; }
+    body { background: var(--bg); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; margin: 0; }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, var(--red), var(--red2));
+      color: white; padding: 14px 18px;
+      position: sticky; top: 0; z-index: 200;
+      box-shadow: 0 3px 12px rgba(0,0,0,.25);
+    }
+    .header h1 { font-size: 1.1rem; font-weight: 800; margin: 0; letter-spacing: .8px; }
+    .header p  { font-size: .72rem; margin: 3px 0 0; opacity: .85; }
+    .header .subtitle { color: var(--gold); font-weight: 700; font-size: .8rem; }
+    .live-dot {
+      display: inline-block; width: 8px; height: 8px;
+      background: #2ECC71; border-radius: 50%;
+      animation: pulse 1.5s infinite; margin-right: 5px;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: .5; transform: scale(.8); }
+    }
+
+    /* Stats */
+    .stats-bar {
+      background: white; border-bottom: 1px solid #E8E0D5;
+      display: flex; overflow-x: auto; padding: 10px 16px; gap: 8px;
+    }
+    .stat { display: flex; flex-direction: column; align-items: center; min-width: 72px; flex: 1; }
+    .stat-num { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
+    .stat-lbl { font-size: .62rem; color: #888; text-transform: uppercase; letter-spacing: .5px; text-align: center; }
+    .stat-div  { width: 1px; background: #eee; align-self: stretch; }
+
+    /* Tabs */
+    .tabs {
+      background: white; display: flex;
+      border-bottom: 2px solid #EDE6DA;
+      position: sticky; top: 60px; z-index: 100;
+    }
+    .tab-btn {
+      flex: 1; border: none; background: none;
+      padding: 13px 8px; font-weight: 600; font-size: .85rem;
+      color: #888; cursor: pointer; border-bottom: 3px solid transparent;
+      margin-bottom: -2px; transition: all .2s;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .tab-btn.active { color: var(--red); border-bottom-color: var(--red); }
+    .tab-btn i { font-size: 1rem; }
+
+    /* Panes */
+    .pane { display: none; padding: 14px 14px 80px; max-width: 680px; margin: 0 auto; }
+    .pane.active { display: block; }
+
+    /* Search */
+    .search-wrap { position: relative; margin-bottom: 14px; }
+    .search-wrap i.si {
+      position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+      color: #AAA; font-size: 1.1rem; pointer-events: none;
+    }
+    .search-wrap input {
+      width: 100%; padding: 13px 40px 13px 42px;
+      border: 2px solid #DDD; border-radius: 12px; font-size: 1rem;
+      background: white; transition: border-color .2s, box-shadow .2s;
+    }
+    .search-wrap input:focus {
+      outline: none; border-color: var(--red);
+      box-shadow: 0 0 0 3px rgba(139,26,26,.1);
+    }
+    .search-wrap .xbtn {
+      position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+      background: none; border: none; color: #AAA; font-size: 1.1rem;
+      cursor: pointer; display: none;
+    }
+    .result-meta { font-size: .78rem; color: #999; padding: 2px 2px 10px; }
+
+    /* Attendee card */
+    .a-card {
+      background: white; border-radius: 12px;
+      padding: 13px 14px; margin-bottom: 9px;
+      display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+      border-left: 4px solid transparent;
+      transition: border-color .25s, background .25s;
+    }
+    .a-card.done { border-left-color: var(--green); background: var(--green-bg); }
+    .a-card .av {
+      width: 40px; height: 40px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: .95rem; flex-shrink: 0;
+      background: #EDE6DA; color: var(--red);
+    }
+    .a-card.done .av { background: #D5F0DC; color: var(--green); }
+    .a-info { flex: 1; min-width: 0; }
+    .a-name { font-weight: 600; font-size: .93rem; color: #111; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .a-meta { font-size: .74rem; color: #999; margin-top: 2px; }
+    .a-act  { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .btn-ci {
+      background: var(--green); color: white; border: none;
+      border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: .82rem;
+      cursor: pointer; transition: background .15s, transform .1s;
+      display: flex; align-items: center; gap: 5px;
+    }
+    .btn-ci:active { transform: scale(.96); }
+    .btn-ci:hover  { background: #176038; }
+    .badge-in {
+      background: var(--green); color: white; border-radius: 20px;
+      padding: 5px 11px; font-size: .75rem; font-weight: 700;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .btn-undo {
+      background: none; border: 1px solid #CCC; color: #999;
+      border-radius: 8px; padding: 7px 9px; cursor: pointer;
+      font-size: .78rem; transition: all .15s;
+    }
+    .btn-undo:hover { border-color: #E74C3C; color: #E74C3C; }
+
+    /* Empty */
+    .empty { text-align: center; padding: 48px 20px; color: #BBB; }
+    .empty i { font-size: 2.5rem; display: block; margin-bottom: 10px; }
+    .empty p  { margin: 0; font-size: .9rem; }
+
+    /* Walk-in form */
+    .wi-card {
+      background: white; border-radius: 16px;
+      padding: 22px 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 22px;
+    }
+    .wi-card h5 { font-weight: 800; color: var(--red); margin-bottom: 18px; font-size: 1rem; }
+    .form-label { font-weight: 600; font-size: .82rem; color: #444; margin-bottom: 5px; }
+    .form-control {
+      border: 2px solid #E8E0D5; border-radius: 10px;
+      padding: 11px 13px; font-size: .95rem;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .form-control:focus {
+      border-color: var(--red); outline: none;
+      box-shadow: 0 0 0 3px rgba(139,26,26,.1);
+    }
+    .btn-submit {
+      width: 100%; background: var(--red); color: white; border: none;
+      border-radius: 10px; padding: 14px; font-weight: 700; font-size: 1rem;
+      cursor: pointer; transition: background .2s, transform .1s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-submit:hover  { background: #6B1212; }
+    .btn-submit:active { transform: scale(.98); }
+    .btn-submit:disabled { background: #CCC; cursor: not-allowed; }
+
+    .sec-label {
+      font-size: .7rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 1px; color: #AAA; margin: 18px 0 10px 2px;
+    }
+
+    /* Report */
+    .report-card {
+      background: white; border-radius: 16px;
+      padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 16px;
+    }
+    .report-card h6 { font-weight: 800; color: var(--red); margin-bottom: 16px; }
+    .stat-box { border-radius: 10px; padding: 14px 12px; text-align: center; }
+    .stat-box .num { font-size: 1.9rem; font-weight: 800; line-height: 1.1; }
+    .stat-box .lbl { font-size: .68rem; color: #666; text-transform: uppercase; letter-spacing: .5px; }
+    .prog-track { height: 10px; background: #EEE; border-radius: 20px; overflow: hidden; margin: 8px 0 4px; }
+    .prog-fill  { height: 100%; background: var(--green); border-radius: 20px; transition: width .6s ease; }
+
+    /* Toast */
+    #toastWrap {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      z-index: 9999; display: flex; flex-direction: column; align-items: center;
+      gap: 8px; pointer-events: none;
+    }
+    .tpill {
+      background: #111; color: white; border-radius: 30px;
+      padding: 11px 22px; font-weight: 600; font-size: .88rem;
+      animation: popUp .25s ease; white-space: nowrap;
+    }
+    .tpill.ok  { background: var(--green); }
+    .tpill.err { background: #C0392B; }
+    @keyframes popUp {
+      from { transform: translateY(14px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
+
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #CCC; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="d-flex justify-content-between align-items-center">
+    <div>
+      <div class="subtitle">KU GICANIRO 2026</div>
+      <h1>RISING FROM ASHES</h1>
+      <p>Apr 12 · Les Lye Studio, Ottawa &nbsp;·&nbsp; <span class="live-dot"></span><span id="liveStatus">Connecting…</span></p>
+    </div>
+    <button onclick="refreshAll()" style="background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);color:white;border-radius:8px;padding:8px 12px;cursor:pointer;">
+      <i class="bi bi-arrow-clockwise"></i>
+    </button>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="stats-bar">
+  <div class="stat">
+    <div class="stat-num text-success" id="sChecked">—</div>
+    <div class="stat-lbl">Checked In</div>
+  </div>
+  <div class="stat-div"></div>
+  <div class="stat">
+    <div class="stat-num" style="color:#E67E22" id="sPending">—</div>
+    <div class="stat-lbl">Pending</div>
+  </div>
+  <div class="stat-div"></div>
+  <div class="stat">
+    <div class="stat-num" style="color:#2980B9" id="sWalkin">—</div>
+    <div class="stat-lbl">Walk-Ins</div>
+  </div>
+  <div class="stat-div"></div>
+  <div class="stat">
+    <div class="stat-num" style="color:#8E44AD" id="sTotal">—</div>
+    <div class="stat-lbl">Total Present</div>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab-btn active" onclick="showPane('checkin',this)">
+    <i class="bi bi-check2-circle"></i> Check-In
+  </button>
+  <button class="tab-btn" onclick="showPane('walkin',this)">
+    <i class="bi bi-person-plus"></i> Walk-In
+  </button>
+  <button class="tab-btn" onclick="showPane('report',this)">
+    <i class="bi bi-bar-chart-line"></i> Report
+  </button>
+</div>
+
+<!-- Check-In pane -->
+<div class="pane active" id="pane-checkin">
+  <div class="search-wrap">
+    <i class="bi bi-search si"></i>
+    <input id="searchInput" type="search" placeholder="Search by name or phone…"
+           oninput="onSearch()" autocomplete="off" spellcheck="false">
+    <button class="xbtn" id="xBtn" onclick="clearSearch()"><i class="bi bi-x-circle-fill"></i></button>
+  </div>
+  <div id="resultMeta" class="result-meta"></div>
+  <div id="attendeeList"></div>
+</div>
+
+<!-- Walk-In pane -->
+<div class="pane" id="pane-walkin">
+  <div class="wi-card">
+    <h5><i class="bi bi-person-plus-fill me-2"></i>Register Walk-In Guest</h5>
+    <div class="mb-3">
+      <label class="form-label">Full Name <span class="text-danger">*</span></label>
+      <input id="wiName" class="form-control" type="text" placeholder="First and last name">
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Email <span style="color:#BBB;font-weight:400">(optional)</span></label>
+      <input id="wiEmail" class="form-control" type="email" placeholder="email@example.com">
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Phone <span style="color:#BBB;font-weight:400">(optional)</span></label>
+      <input id="wiPhone" class="form-control" type="tel" placeholder="613-XXX-XXXX">
+    </div>
+    <button class="btn-submit" id="wiBtn" onclick="submitWalkin()">
+      <i class="bi bi-check-circle-fill"></i> Register &amp; Check In
+    </button>
+  </div>
+  <div class="sec-label">Walk-ins registered today</div>
+  <div id="walkinList"></div>
+</div>
+
+<!-- Report pane -->
+<div class="pane" id="pane-report">
+  <div class="report-card">
+    <h6><i class="bi bi-bar-chart-fill me-2"></i>Attendance Summary</h6>
+    <div id="reportSummary"></div>
+  </div>
+  <div class="sec-label">Not yet checked in</div>
+  <div id="reportPending"></div>
+  <div class="sec-label">Walk-ins</div>
+  <div id="reportWalkins"></div>
+</div>
+
+<div id="toastWrap"></div>
+
+<script>
+// ── Config ──────────────────────────────────────────────────
+const SUPABASE_URL  = 'https://plzjjwclafjwblmymifx.supabase.co'
+const SUPABASE_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBsempqd2NsYWZqd2JsbXltaWZ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3ODM3MDMsImV4cCI6MjA5MTM1OTcwM30.eQMEMjr32iFH6nbFxckMN5pycFZwnDkAVZ8XjfzAFxk'
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+
+// ── State ────────────────────────────────────────────────────
+let allAttendees = []
+let searchTimer  = null
+
+// ── Boot ─────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  setupRealtime()
+  loadAttendees('')
+  fetchStats()
+})
+
+// ── Real-time ─────────────────────────────────────────────────
+function setupRealtime() {
+  sb.channel('live')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'attendees' }, ({ new: row }) => {
+      const idx = allAttendees.findIndex(a => a.id === row.id)
+      if (idx >= 0) { allAttendees[idx] = row; redrawCard(row) }
+      fetchStats()
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'walkins' }, ({ new: row }) => {
+      prependWalkin(row)
+      fetchStats()
+    })
+    .subscribe((status) => {
+      document.getElementById('liveStatus').textContent =
+        status === 'SUBSCRIBED' ? 'Live' : 'Connecting…'
+    })
+}
+
+// ── Search ────────────────────────────────────────────────────
+function onSearch() {
+  const val = document.getElementById('searchInput').value
+  document.getElementById('xBtn').style.display = val ? 'block' : 'none'
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => loadAttendees(val), 200)
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = ''
+  document.getElementById('xBtn').style.display = 'none'
+  loadAttendees('')
+}
+
+async function loadAttendees(q) {
+  let query = sb.from('attendees').select('*').order('no')
+  if (q.trim()) {
+    const s = q.trim()
+    query = query.or(`name.ilike.%${s}%,phone.ilike.%${s}%,email.ilike.%${s}%`)
+  }
+  const { data, error } = await query
+  if (error) { console.error(error); return }
+  allAttendees = data || []
+  renderList(allAttendees)
+}
+
+function renderList(list) {
+  const meta = document.getElementById('resultMeta')
+  const box  = document.getElementById('attendeeList')
+  if (!list.length) {
+    meta.textContent = ''
+    box.innerHTML = `<div class="empty"><i class="bi bi-person-x"></i><p>No attendees found</p></div>`
+    return
+  }
+  const inCt = list.filter(a => a.checked_in).length
+  meta.textContent = `${list.length} attendee${list.length !== 1 ? 's' : ''}  ·  ${inCt} checked in`
+  box.innerHTML = list.map(cardHTML).join('')
+}
+
+function cardHTML(a) {
+  const ini  = initials(a.name)
+  const meta = [a.phone, a.email].filter(Boolean).join(' · ')
+  return `<div class="a-card ${a.checked_in ? 'done' : ''}" id="card-${a.id}">
+    <div class="av">${a.checked_in ? '<i class="bi bi-check-lg"></i>' : ini}</div>
+    <div class="a-info">
+      <div class="a-name">${esc(a.name)}</div>
+      ${meta ? `<div class="a-meta">${esc(meta)}</div>` : ''}
+    </div>
+    <div class="a-act">
+      ${a.checked_in
+        ? `<span class="badge-in"><i class="bi bi-check-lg"></i>In</span>
+           <button class="btn-undo" onclick="undoCI(${a.id})" title="Undo"><i class="bi bi-x"></i></button>`
+        : `<button class="btn-ci" onclick="doCI(${a.id})"><i class="bi bi-check-lg"></i>Check In</button>`
+      }
+    </div>
+  </div>`
+}
+
+function redrawCard(a) {
+  const el = document.getElementById('card-' + a.id)
+  if (el) el.outerHTML = cardHTML(a)
+  const inCt = allAttendees.filter(x => x.checked_in).length
+  const meta = document.getElementById('resultMeta')
+  if (meta) meta.textContent = `${allAttendees.length} attendees  ·  ${inCt} checked in`
+}
+
+// ── Check-in ──────────────────────────────────────────────────
+async function doCI(id) {
+  const { error } = await sb.from('attendees')
+    .update({ checked_in: true, checked_in_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) { toast('Error', 'err'); return }
+  const a = allAttendees.find(x => x.id === id)
+  if (a) { a.checked_in = true; redrawCard(a) }
+  fetchStats()
+  toast('Checked in!', 'ok')
+}
+
+async function undoCI(id) {
+  const { error } = await sb.from('attendees')
+    .update({ checked_in: false, checked_in_at: null })
+    .eq('id', id)
+  if (error) { toast('Error', 'err'); return }
+  const a = allAttendees.find(x => x.id === id)
+  if (a) { a.checked_in = false; redrawCard(a) }
+  fetchStats()
+  toast('Check-in removed', '')
+}
+
+// ── Walk-in ───────────────────────────────────────────────────
+async function submitWalkin() {
+  const name  = document.getElementById('wiName').value.trim()
+  const email = document.getElementById('wiEmail').value.trim()
+  const phone = document.getElementById('wiPhone').value.trim()
+  if (!name) { toast('Name is required', 'err'); document.getElementById('wiName').focus(); return }
+
+  const btn = document.getElementById('wiBtn')
+  btn.disabled = true
+  btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Registering…'
+
+  const { error } = await sb.from('walkins').insert([{
+    name, email: email || null, phone: phone || null
+  }])
+
+  btn.disabled = false
+  btn.innerHTML = '<i class="bi bi-check-circle-fill"></i> Register &amp; Check In'
+
+  if (error) { toast('Registration failed', 'err'); return }
+
+  document.getElementById('wiName').value  = ''
+  document.getElementById('wiEmail').value = ''
+  document.getElementById('wiPhone').value = ''
+  document.getElementById('wiName').focus()
+  toast(`${name} registered!`, 'ok')
+  // Real-time INSERT event will add to list automatically
+}
+
+async function fetchWalkins() {
+  const { data } = await sb.from('walkins').select('*').order('registered_at', { ascending: false })
+  const el = document.getElementById('walkinList')
+  if (!data || !data.length) {
+    el.innerHTML = '<div class="empty" style="padding:24px 20px"><i class="bi bi-inbox"></i><p>No walk-ins yet</p></div>'
+    return
+  }
+  el.innerHTML = data.map(wiCardHTML).join('')
+}
+
+function wiCardHTML(w) {
+  return `<div class="a-card done">
+    <div class="av" style="background:#D5F0DC;color:var(--green)">${initials(w.name)}</div>
+    <div class="a-info">
+      <div class="a-name">${esc(w.name)}</div>
+      <div class="a-meta">${esc([w.phone, w.email].filter(Boolean).join(' · '))}</div>
+    </div>
+    <span class="badge-in"><i class="bi bi-check-lg"></i>In</span>
+  </div>`
+}
+
+function prependWalkin(w) {
+  const el = document.getElementById('walkinList')
+  if (!el) return
+  if (el.querySelector('.empty')) el.innerHTML = ''
+  el.insertAdjacentHTML('afterbegin', wiCardHTML(w))
+}
+
+// ── Stats ─────────────────────────────────────────────────────
+async function fetchStats() {
+  const [
+    { count: total },
+    { count: checkedIn },
+    { count: walkins }
+  ] = await Promise.all([
+    sb.from('attendees').select('*', { count: 'exact', head: true }),
+    sb.from('attendees').select('*', { count: 'exact', head: true }).eq('checked_in', true),
+    sb.from('walkins').select('*', { count: 'exact', head: true })
+  ])
+  document.getElementById('sChecked').textContent = checkedIn  ?? '—'
+  document.getElementById('sPending').textContent = (total - checkedIn) ?? '—'
+  document.getElementById('sWalkin').textContent  = walkins ?? '—'
+  document.getElementById('sTotal').textContent   = (checkedIn + walkins) ?? '—'
+}
+
+// ── Report ────────────────────────────────────────────────────
+async function fetchReport() {
+  const [
+    { data: atts },
+    { data: wis },
+    { count: total },
+    { count: checkedIn },
+    { count: wiCount }
+  ] = await Promise.all([
+    sb.from('attendees').select('*').order('no'),
+    sb.from('walkins').select('*').order('registered_at'),
+    sb.from('attendees').select('*', { count: 'exact', head: true }),
+    sb.from('attendees').select('*', { count: 'exact', head: true }).eq('checked_in', true),
+    sb.from('walkins').select('*', { count: 'exact', head: true })
+  ])
+
+  const pct = total ? Math.round((checkedIn / total) * 100) : 0
+
+  document.getElementById('reportSummary').innerHTML = `
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <div class="stat-box" style="background:#EAF7ED">
+          <div class="num" style="color:var(--green)">${checkedIn}</div>
+          <div class="lbl">Pre-reg checked in</div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="stat-box" style="background:#FEF5E7">
+          <div class="num" style="color:#E67E22">${total - checkedIn}</div>
+          <div class="lbl">Not arrived</div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="stat-box" style="background:#EBF5FB">
+          <div class="num" style="color:#2980B9">${wiCount}</div>
+          <div class="lbl">Walk-ins</div>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="stat-box" style="background:#F5EEF8">
+          <div class="num" style="color:#8E44AD">${checkedIn + wiCount}</div>
+          <div class="lbl">Total present</div>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:.82rem;color:#888;margin-bottom:5px">
+      Attendance rate: <strong>${pct}%</strong> (${checkedIn} of ${total} pre-registered)
+    </div>
+    <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>`
+
+  const pending = (atts || []).filter(a => !a.checked_in)
+  document.getElementById('reportPending').innerHTML = pending.length
+    ? pending.map(a => `<div class="a-card" id="card-rp-${a.id}">
+        <div class="av">${initials(a.name)}</div>
+        <div class="a-info">
+          <div class="a-name">${esc(a.name)}</div>
+          <div class="a-meta">${esc(a.phone || '')}</div>
+        </div>
+        <button class="btn-ci" onclick="doCI(${a.id});fetchReport()">Check In</button>
+      </div>`).join('')
+    : '<div class="empty" style="padding:20px"><i class="bi bi-emoji-smile"></i><p>Everyone is checked in!</p></div>';
+
+  document.getElementById('reportWalkins').innerHTML = (wis || []).length
+    ? (wis || []).map(w => wiCardHTML(w)).join('')
+    : '<div class="empty" style="padding:20px"><i class="bi bi-inbox"></i><p>No walk-ins yet</p></div>'
+}
+
+// ── Tabs ──────────────────────────────────────────────────────
+function showPane(id, btn) {
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'))
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'))
+  document.getElementById('pane-' + id).classList.add('active')
+  btn.classList.add('active')
+  if (id === 'walkin') fetchWalkins()
+  if (id === 'report') fetchReport()
+}
+
+function refreshAll() {
+  const q = document.getElementById('searchInput').value
+  loadAttendees(q)
+  fetchStats()
+  toast('Refreshed', '')
+}
+
+// ── Helpers ───────────────────────────────────────────────────
+function initials(name) {
+  return (name || '').trim().split(' ').map(w => w[0]).filter(Boolean).slice(0,2).join('').toUpperCase()
+}
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+}
+function toast(msg, type) {
+  const el = document.createElement('div')
+  el.className = 'tpill ' + (type || '')
+  el.textContent = msg
+  document.getElementById('toastWrap').appendChild(el)
+  setTimeout(() => el.remove(), 2400)
+}
+</script>
+</body>
+</html>
